@@ -28,7 +28,7 @@ The demo gift lives at **`/`** (redirects to `/g/demo-7Kq2xP9mVa`). Its passcode
 
 ### The studio
 
-- **Magic-link sign-in** (Supabase Auth) with resend cooldown, and an **in-app browser tip** for Instagram / Facebook / WhatsApp / TikTok webviews where magic links often fail.
+- **Email + password and Google sign-in** (Supabase Auth) with no email sending needed for day-to-day use, show/hide password, account creation, and an **in-app browser tip** (Instagram / Facebook / WhatsApp / TikTok webviews block Google sign-in, so it points people to email + password or a real browser).
 - **Four steps** in a left icon rail, with a **live phone preview** beside the editor (a slide-over drawer on tablets, a toggleable overlay on mobile):
   1. **Design** — 8 colour themes (Wine, Midnight, Forest, Blush, Sunset, Ocean, Lavender, Noir) plus custom colours, 4 font pairings (Romantic, Editorial, Modern, Minimal), ambient effect, and a **live WCAG contrast check** with a one-click fix for unreadable palettes.
   2. **Lock** — passcode (4–6 digits, or none), hint, and starter content.
@@ -45,7 +45,7 @@ The demo gift lives at **`/`** (redirects to `/g/demo-7Kq2xP9mVa`). Its passcode
 
 - [Next.js 15](https://nextjs.org) (App Router) + React 19 + TypeScript (strict)
 - Tailwind CSS v4 (utility layer) plus a hand-written design system in `app/globals.css` for the gift and `app/studio/*.css` for the studio
-- [Supabase](https://supabase.com) — Postgres, Row Level Security, Storage, Auth (magic links)
+- [Supabase](https://supabase.com) — Postgres, Row Level Security, Storage, Auth (email + password, Google OAuth)
 - Zod for the gift config schema; `next/font` for the seven typefaces; `qrcode` for the QR code; `lucide-react` for icons
 - `react-easy-crop` for photo cropping; `@dnd-kit` for drag-and-drop section and photo ordering
 - Tests: Node's test runner via `tsx` (unit + PGlite-backed rate-limit/RLS tests) and Playwright (cross-browser E2E)
@@ -71,8 +71,11 @@ You need Supabase only for the studio (`/studio`) and for real gift links. The d
    SUPABASE_SERVICE_ROLE_KEY=<service role key — server only, never expose it or prefix it with NEXT_PUBLIC_>
    ```
 
-3. In **Supabase → Authentication → URL Configuration**, add `<your site>/studio` (e.g. `http://localhost:3000/studio`) as a redirect URL so magic links bring you back to the studio.
-4. `npm run dev`, open `/studio`, sign in with email and build a gift.
+3. In **Supabase → Authentication → URL Configuration**, set your **Site URL** and add `<your site>/studio` (e.g. `http://localhost:3000/studio`) to the redirect URLs — Google sign-in and any confirmation links return there.
+4. In **Supabase → Authentication → Providers**:
+   - **Email:** enabled. Turn **Confirm email** off so new accounts can sign in right away without sending any mail (the studio enforces passwords of at least 8 characters).
+   - **Google (optional but shown in the UI):** In [Google Cloud Console](https://console.cloud.google.com/apis/credentials) create an **OAuth client ID** of type *Web application*. Add your origins (`http://localhost:3000`, `https://<your-domain>`) as **Authorized JavaScript origins** and `https://<project-ref>.supabase.co/auth/v1/callback` as an **Authorized redirect URI**. Paste the Client ID and Client Secret into Supabase → Authentication → Providers → Google and enable it.
+5. `npm run dev`, open `/studio`, create an account with email + password (or continue with Google) and build a gift.
 
 No database migration is needed if you already ran an earlier `schema.sql`: the gift config is validated in application code and stays backward compatible (old version-1 gifts are accepted and receive defaults for new fields).
 
@@ -85,7 +88,7 @@ No database migration is needed if you already ran an earlier `schema.sql`: the 
 | `npm run dev` | Start the Next.js dev server. |
 | `npm run build` | Production build (also fetches the Google fonts at build time, so the build machine needs network access to `fonts.googleapis.com` / `fonts.gstatic.com`). |
 | `npm run start` | Serve the production build. |
-| `npm test` | Unit tests (`tests/*.test.ts`): schema, templates, contrast, editor helpers, frame stats, user-agent detection, datetime, photo sizing, Spotify link parsing, and PGlite tests for the rate-limit function and RLS. |
+| `npm test` | Unit tests (`tests/*.test.ts`): schema, templates, contrast, editor helpers, frame stats, user-agent detection, auth validation and error messages, datetime, photo sizing, Spotify link parsing, and PGlite tests for the rate-limit function and RLS. |
 | `npm run test:e2e` | Playwright end-to-end tests across Chromium, Firefox, WebKit, Pixel 7 and iPhone 14. Builds and starts a production server on port 3100 with dummy Supabase env vars, so it never touches your real project. |
 
 For Playwright the first time, install browsers:
@@ -121,7 +124,7 @@ lib/
   appearance.ts            theme presets, font pairings, effects, layout options
   contrast.ts              WCAG contrast maths, palette audit and auto-fix
   sections.ts, templates.ts, editor.ts   section metadata/factories, templates, immutable edit helpers
-  photo.ts, datetime.ts, ua.ts, perf.ts   cropping/output sizing, local datetime I/O, in-app browser detection, frame stats
+  photo.ts, datetime.ts, ua.ts, perf.ts, auth.ts   cropping/output sizing, local datetime I/O, in-app browser detection, frame stats, sign-in validation/errors
   gift-page.ts, studio-data.ts, server.ts, supabase.ts, spotify.ts, sample.ts
 public/sw.js               service worker
 supabase/schema.sql        database, RLS, rate limit and storage bucket
@@ -143,6 +146,14 @@ e2e/                       Playwright specs
 ### Gift config
 
 `lib/config.ts` defines the schema (`GiftConfig`). Existing version-1 configs (with only `version`, `theme`, `lock`, `restart` and the four original section types) still parse: new fields have defaults — `fonts: "romantic"`, `effect: "none"`, `layout` per section. Limits include hex colours, passcode length 0 or 4–6, a maximum of 20 letter paragraphs, 12 photos (the studio caps new uploads at 6), and a valid ISO date for countdown targets.
+
+### Studio sign-in
+
+- The sign-in screen (`components/studio/AuthScreen.tsx`) offers **email + password** (sign in or create an account, with a show/hide password toggle) and **Continue with Google**.
+- Returning users call `signInWithPassword`; new accounts call `signUp`. With **Confirm email** turned off in Supabase, sign-up signs the person in immediately — no magic links, no email rate limit. If Confirm email is on, a "check your inbox" notice is shown instead.
+- Google uses `signInWithOAuth({ provider: "google", redirectTo: location.origin + "/studio" })`; Supabase handles the round-trip and the studio's `onAuthStateChange` listener picks up the session.
+- Validation and friendly error mapping (wrong credentials, weak password, existing account, disabled sign-ups, Google provider not enabled) live in `lib/auth.ts` and are unit-tested. In-app browsers still show a tip because Google blocks OAuth inside social webviews; email + password works there.
+- No SMTP setup is required for this flow. Forgot-password / password-reset emails are not wired up yet.
 
 ### Studio behaviour
 
@@ -170,19 +181,20 @@ e2e/                       Playwright specs
 
 ### Testing
 
-- `npm test` runs 15 Node tests, including the original Spotify-link parser and PGlite-backed checks of the rate-limit function and RLS policies.
-- `npm run test:e2e` runs Playwright on five projects: desktop Chromium, Firefox and WebKit, plus Pixel 7 and iPhone 14 emulation. Specs cover the lock screen, wrong-code error and unlock, keyboard entry, the letter typing and **Show all**, horizontal-overflow checks in every section, the embed route and its CSP header, PWA manifest/icons/service worker, the offline page, the 404 page, the `?perf=1` HUD, studio sign-in validation and the in-app browser tip.
+- `npm test` runs 17 Node tests, including the original Spotify-link parser, sign-in validation/error messages, and PGlite-backed checks of the rate-limit function and RLS policies.
+- `npm run test:e2e` runs Playwright on five projects: desktop Chromium, Firefox and WebKit, plus Pixel 7 and iPhone 14 emulation. Specs cover the lock screen, wrong-code error and unlock, keyboard entry, the letter typing and **Show all**, horizontal-overflow checks in every section, the embed route and its CSP header, PWA manifest/icons/service worker, the offline page, the 404 page, the `?perf=1` HUD, studio sign-in form validation (email/password, account-creation switch, password visibility toggle, Google button) and the in-app browser tip.
 - **Not covered by E2E**: the signed-in studio editors, autosave, publish/delete and photo upload, because those mutate a real Supabase project and the test suite intentionally uses dummy env vars against an unreachable local address. Those flows are covered on the component/logic side by unit tests and should be smoke-tested against a staging project before big changes.
 
 ---
 
 ## Deploying
 
-1. Import the repository into Vercel (or any Node host that supports Next.js 15) and set the same three environment variables from `.env.local`. `NEXT_PUBLIC_*` values are inlined at build time, so set them before building.
-2. In Supabase Auth URL settings, add `https://<your-domain>/studio` as a redirect URL. Ensure your Supabase project's Site URL is your production domain.
-3. Build with `npm run build`, serve with `npm run start`.
+1. Import the repository into Vercel (or any Node host that supports Next.js 15) and set the same three environment variables from `.env.local`. `NEXT_PUBLIC_*` values are inlined at build time, so set them before building. Store `SUPABASE_SERVICE_ROLE_KEY` as a Secret/Sensitive variable.
+2. In Supabase → Authentication → URL Configuration, set the **Site URL** to `https://<your-domain>` and add `https://<your-domain>/studio` as a redirect URL.
+3. In Supabase → Authentication → Providers, keep **Email** enabled and **Confirm email** off. For the Google button, register `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI in Google Cloud and add `https://<your-domain>` as an authorized JavaScript origin, then enable the Google provider with that Client ID/Secret.
+4. Build with `npm run build`, serve with `npm run start`.
 
-Free tiers on Supabase and Vercel have limits on storage, bandwidth, sign-in emails and inactive projects — check their current pricing pages. The photo bucket is limited to 2 MB per file and gifts to 6 photos per hero in the studio.
+Free tiers on Supabase and Vercel have limits on storage, bandwidth, emails, database size and inactive projects — check their current pricing pages. This auth setup sends no emails unless you turn Confirm email on or add password resets, which need custom SMTP. The photo bucket is limited to 2 MB per file and gifts to 6 photos per hero in the studio.
 
 ---
 
@@ -206,12 +218,13 @@ All of it is now built:
 | QR enhancement | styled QR with PNG and SVG download (`PublishPanel`) |
 | Embed | `/embed/<slug>` with CSP and copyable iframe snippet |
 | PWA / offline | manifest, generated icons, service worker, offline page, production-only registration |
-| In-app browser tip | shown on the studio sign-in screen inside social webviews (`lib/ua.ts`, `AuthScreen`) |
+| In-app browser tip | shown on the studio sign-in screen inside social webviews: explains that Google sign-in is blocked there while email + password works (`lib/ua.ts`, `AuthScreen`) |
 | Frame-time measurement | `?perf=1` HUD backed by `lib/perf.ts` |
 | Cross-browser tests | Playwright on Chromium, Firefox, WebKit, Pixel 7 and iPhone 14 (`e2e/`) |
 
 ### Ideas that could come next
 
+- A "Forgot password?" flow (needs custom SMTP or a transactional email provider).
 - Authenticated studio E2E against a disposable Supabase branch or local Supabase stack.
 - Offline viewing of already-unlocked gifts (the service worker deliberately does not cache gift responses today).
 - Real Spotify playback via OAuth (today only 30-second previews are used, with no login needed).

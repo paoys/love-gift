@@ -9,6 +9,7 @@ import { outputSize } from "../lib/photo";
 import { defaultSections, newId, normalizeConfig, sectionTitle } from "../lib/sections";
 import { applyTemplate, blankConfig, getTemplates, isBlankGift } from "../lib/templates";
 import { inAppBrowser, isInAppBrowser } from "../lib/ua";
+import { PASSWORD_MAX, PASSWORD_MIN, authErrorMessage, canSubmit, isValidEmail, passwordError } from "../lib/auth";
 
 const legacyConfig = {
   version: 1,
@@ -257,4 +258,41 @@ test("photo output sizing keeps aspect ratio and caps the longest edge", () => {
   assert.deepEqual(outputSize(600, 300, 1200), { width: 600, height: 300 });
   assert.deepEqual(outputSize(1000, 2000, 1200), { width: 600, height: 1200 });
   assert.deepEqual(outputSize(0, -10), { width: 1, height: 1 });
+});
+
+test("email and password validation gate the sign-in form", () => {
+  assert.equal(isValidEmail("someone@example.com"), true);
+  assert.equal(isValidEmail("  someone@example.com  "), true);
+  assert.equal(isValidEmail("not-an-email"), false);
+  assert.equal(isValidEmail("a@b"), false);
+  assert.equal(isValidEmail(""), false);
+
+  assert.equal(PASSWORD_MIN, 8);
+  assert.equal(passwordError("", "signin"), "Enter your password.");
+  assert.equal(passwordError("x", "signin"), null);
+  assert.equal(passwordError("short", "signup"), "Use at least 8 characters.");
+  assert.equal(passwordError("12345678", "signup"), null);
+  assert.equal(passwordError("x".repeat(PASSWORD_MAX), "signup"), null);
+  assert.equal(passwordError("x".repeat(PASSWORD_MAX + 1), "signup"), "Use 72 characters or fewer.");
+
+  assert.equal(canSubmit("someone@example.com", "secret", "signin"), true);
+  assert.equal(canSubmit("someone@example.com", "secret", "signup"), false);
+  assert.equal(canSubmit("someone@example.com", "long-enough", "signup"), true);
+  assert.equal(canSubmit("bad-email", "long-enough", "signup"), false);
+});
+
+test("auth errors map to specific, friendly messages", () => {
+  assert.match(authErrorMessage({ code: "invalid_credentials" }, "signin"), /don’t match/);
+  assert.match(authErrorMessage({ message: "Invalid login credentials" }, "signin"), /don’t match/);
+  assert.match(authErrorMessage({ code: "email_not_confirmed" }, "signin"), /Confirm your email/);
+  assert.match(authErrorMessage({ code: "user_already_exists" }, "signup"), /already exists\. Sign in/);
+  assert.match(authErrorMessage({ code: "weak_password" }, "signup"), /at least 8 characters/);
+  assert.match(authErrorMessage({ code: "signup_disabled" }, "signup"), /disabled/);
+  assert.match(authErrorMessage({ code: "email_address_invalid" }, "signup"), /doesn’t look right/);
+  assert.match(authErrorMessage({ message: "over_email_send_rate_limit" }, "signin"), /Too many attempts/);
+  assert.match(authErrorMessage({ message: "provider is not enabled" }, "google"), /Google sign-in isn’t available/);
+  assert.match(authErrorMessage({}, "google"), /Couldn’t start Google sign-in/);
+  assert.equal(authErrorMessage({}, "signin"), "Couldn’t sign you in. Try again.");
+  assert.equal(authErrorMessage({}, "signup"), "Couldn’t create your account. Try again.");
+  assert.equal(authErrorMessage(null, "signin"), "Couldn’t sign you in. Try again.");
 });

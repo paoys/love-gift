@@ -185,6 +185,87 @@
 .s-auth-msg.is-error {
   color: #a0221b;
 }
+
+/* Password field & Google button ------------------------------------- */
+.s-input-icon--action > .s-input {
+  padding-right: 2.95rem;
+}
+.s-password-toggle {
+  position: absolute;
+  right: 0.4rem;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #857270;
+  transform: translateY(-50%);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.s-password-toggle:hover {
+  background: #f3ece4;
+  color: #3a2226;
+}
+.s-auth-card .s-input-icon--action > .s-input {
+  padding-right: 2.95rem;
+}
+.s-auth-or {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 1.05rem 0 0.95rem !important;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #a3918b;
+}
+.s-auth-or::before,
+.s-auth-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #f0e7dd;
+}
+.s-btn-google {
+  gap: 0.55rem;
+  background: #fff;
+  border-color: #d9cdc2;
+  color: #3a2226;
+  box-shadow: 0 1px 2px rgba(70, 35, 30, 0.05);
+}
+.s-btn-google:hover:not(:disabled) {
+  background: #fdfaf6;
+  border-color: #bda898;
+}
+.s-btn-google svg {
+  flex: none;
+}
+.s-auth-card .s-auth-msg {
+  margin: 0.75rem 0 0 !important;
+}
+.s-auth-switch {
+  margin: 0.1rem 0 0 !important;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--s-muted);
+}
+.s-auth-switch .s-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
 .s-auth-legal {
   margin-top: 0.35rem !important;
   padding-top: 1rem;
